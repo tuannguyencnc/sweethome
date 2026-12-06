@@ -1,6 +1,6 @@
 /* SweetHome – service worker: mở app nhanh, vẫn mở được khi mạng yếu.
    Không lưu đệm dữ liệu gia đình: mọi lệnh tới máy chủ (POST) luôn đi thẳng qua mạng. */
-const CACHE = 'sweethome-v2';
+const CACHE = 'sweethome-v3';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
