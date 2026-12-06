@@ -316,7 +316,7 @@ function handleAuthError(er, action){
 
 /* ---------- dữ liệu mẫu cho chế độ xem thử ---------- */
 var Demo = (function(){
-  var KEY = 'sweethome_demo_v4', mem = null;
+  var KEY = 'sweethome_demo_v5', mem = null;
   function svgPhoto(c1, c2, emoji){
     var s = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c1+'"/><stop offset="1" stop-color="'+c2+'"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><text x="400" y="360" font-size="200" text-anchor="middle">'+emoji+'</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
@@ -425,6 +425,12 @@ var Demo = (function(){
           b({id:'x4', memberId:'m_tuan', date:t, type:'Chi', amount:'250000', category:'Đi lại', method:'Thẻ', note:'Đổ xăng'})
         ],
         Settings: [b({id:'budget_m_linh', value:'800000'})],
+        PlanChecks: [
+          b({id:'pc_m_chi_m16_1', childId:'m_chi', key:'m16_1', done:'2026-12-04', note:'', by:'m_giang'}),
+          b({id:'pc_m_chi_m16_4', childId:'m_chi', key:'m16_4', done:'2026-12-05', note:'', by:'m_tuan'}),
+          b({id:'pc_m_chi_safe_4', childId:'m_chi', key:'safe_4', done:'2026-12-05', note:'', by:'m_tuan'}),
+          b({id:'pc_m_chi_safe_8', childId:'m_chi', key:'safe_8', done:'2026-08-20', note:'', by:'m_giang'})
+        ],
         Recaps: [],
         Records: [
           b({id:'r1', memberId:'m_linh', date:'2026-11-30', category:'Học tập', title:'Điểm giữa kỳ I', text:'Toán 9.0, Văn 8.5, Anh 9.5', media:'[]'}),
@@ -496,7 +502,7 @@ var S = {
   day: today(), calMonth: today().slice(0,7), calDay: today(), momentsMode: 'feed', momentFilter: '',
   taskTab: 'open', kidId: '', thumbs: {}, search: '', loc: 'hn', weather: null, studyKind: 'Trường'
 };
-var TABLE_LIST = ['Members','Posts','BabyLog','Growth','Milestones','Vaccines','Events','Tasks','Notes','Records','Classes','Scores','StudyNotes','Expenses','Recaps','Settings'];
+var TABLE_LIST = ['Members','Posts','BabyLog','Growth','Milestones','Vaccines','Events','Tasks','Notes','Records','Classes','Scores','StudyNotes','Expenses','Recaps','Settings','PlanChecks'];
 
 function T(name){ return S.data[name] || (S.data[name] = []); }
 function byId(table, id){ return T(table).find(function(x){ return x.id === id; }); }
@@ -840,6 +846,8 @@ VIEWS.home = function(){
   var wref = me || chi;
   html += '<div class="card"><h2>🌦️ Thời tiết hôm nay<button class="more" data-go-guide="'+(chi ? chi.id : '')+'">Cẩm nang</button></h2>' + weatherCard(S.weather) + (S.weather && wref ? '<div style="margin-top:8px">' + tipList(weatherTips(chi || wref, S.weather).slice(0, 2)) + '</div>' : '') + '</div>';
   if(chi) html += '<div class="card"><h2 style="margin-bottom:0"><span style="flex:1"></span><button class="more" data-open-member="'+chi.id+'">Nhật ký đầy đủ ›</button></h2>' + babyHead(chi) + babySummary(chi.id, today()) + quickButtons(chi.id) + '</div>';
+  if(chi && hasPlan(chi)){ var pm = planCurMonth(chi), PM = PLAN_M[pm], left = PM.todo.map(function(x, j){ return {x:x, key:'m' + pm + '_' + (j + 1)}; }).filter(function(o){ return !planDone(chi, o.key); });
+    html += '<div class="card"><h2>🗺️ Kế hoạch tháng '+pm+' – '+esc(chi.name)+'<button class="more" data-go-plan="'+chi.id+'">Mở ›</button></h2><div class="small muted" style="margin-bottom:6px">'+esc(PM.t)+' · còn '+left.length+'/'+PM.todo.length+' việc</div>' + (left.length ? '<div class="list">' + left.slice(0, 3).map(function(o){ return '<div class="item" data-go-plan="'+chi.id+'"><div class="check">✓</div><div class="bd"><div class="t">'+esc(o.x[0])+'</div><div class="s">👤 '+esc(o.x[1])+'</div></div></div>'; }).join('') + '</div>' : empty('🎉', 'Đã xong việc của tháng này')) + '</div>'; }
   var occH = contextOccasions().concat(occasionsBetween(today(), addDays(today(), 3))).filter(function(o){ return recipientsFor(o, me).length; });
   if(occH.length) html += '<div class="card" style="border-left:5px solid var(--pri)"><h2>💌 Thiệp đã chuẩn bị sẵn<button class="more" data-go="memories">Tất cả</button></h2><div class="list">' + occH.slice(0, 4).map(function(o){ var d = daysBetween(today(), o.date); return '<div class="item" data-occard="'+esc(JSON.stringify(o))+'"><div class="ic">💌</div><div class="bd"><div class="t">'+esc(o.title)+'</div><div class="s">'+(d <= 0 ? 'Hôm nay' : 'Còn ' + d + ' ngày')+' · bấm để xem thiệp</div></div><div class="r">›</div></div>'; }).join('') + '</div></div>';
   var pend = T('Recaps').filter(function(r){ return !r.videoId; }).sort(function(a,b){ return String(b.to).localeCompare(String(a.to)); })[0];
@@ -880,6 +888,7 @@ function memberTabs(m){
   var mo = ageMonths(m), isKid = m.role === 'Con';
   var t = [['profile','Hồ sơ']];
   if(isKid || (mo != null && mo < 36)) t.push(['log','Nhật ký']);
+  if(hasPlan(m)) t.push(['plan','Kế hoạch']);
   t.push(['growth', isKid ? 'Tăng trưởng' : 'Chỉ số']);
   if(isKid && (mo == null || mo >= 48)) t.push(['study','Học tập']);
   if(isKid && mo != null && mo < 72) t.push(['miles','Cột mốc']);
@@ -1318,15 +1327,11 @@ function babyPlanCards(k){
             2:['Chặng 2 · 19–21 tháng: bùng nổ ngôn ngữ', ['Đọc sách mỗi ngày, ghi từ mới bé nói','Tập tự xúc, tự uống cốc không nắp','Cho bé chơi với trẻ cùng tuổi 2 lần/tuần','Hoàn thành các mũi dịch vụ nhắc theo tư vấn']],
             3:['Chặng 3 · 22–24 tháng: tự lập, chuẩn bị sang tuổi 2', ['Tập câu hai từ, gọi tên bộ phận cơ thể','Quan sát dấu hiệu sẵn sàng tập bô (chưa ép)','Khám 24 tháng, sàng lọc lần 2, hỏi bác sĩ về tẩy giun','Lập kế hoạch 24–36 tháng']]};
   var html = '';
-  if(stage) html += '<div class="card"><h2>🧭 '+esc(ST[stage][0])+'</h2><ul style="margin:0;padding-left:18px">' + ST[stage][1].map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('') + '</ul><a class="btn sm ghost" style="margin-top:10px" href="'+PLAN_URL+'" target="_blank" rel="noopener">Mở kế hoạch đầy đủ</a></div>';
+  if(stage) html += '<div class="card"><h2>🧭 '+esc(ST[stage][0])+'</h2><ul style="margin:0;padding-left:18px">' + ST[stage][1].map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('') + '</ul><button class="btn sm ghost" style="margin-top:10px" data-go-plan="'+k.id+'">Mở kế hoạch chi tiết</button></div>';
   html += '<div class="card" style="border-left:5px solid var(--bad)"><h2>🚑 Đi cấp cứu ngay khi bé</h2><ul style="margin:0;padding-left:18px">' + [
     'Co giật, li bì, khó đánh thức','Thở nhanh, rút lõm lồng ngực, tím môi','Bỏ ăn uống hoàn toàn hoặc nôn tất cả','Khóc không có nước mắt, trên 6–8 giờ không đi tiểu',
     'Sốt kèm ban chấm đỏ không mất khi ấn, cổ cứng','Sốt kèm chảy máu cam, chân răng, nôn ra máu, đau bụng, chân tay lạnh','Nghi hóc dị vật, ngộ độc, uống nhầm thuốc, ngã đập đầu rồi nôn'
   ].map(function(t){ return '<li>'+t+'</li>'; }).join('') + '</ul><p class="small" style="margin-bottom:0"><b>Gọi 115.</b> Đi khám trong ngày nếu sốt từ 38,5 °C quá 48 giờ, tiêu chảy quá 3 ngày, ho quá 7 ngày.</p></div>';
-  html += '<div class="card"><h2>🕘 Một ngày mẫu</h2><table class="tb">' + [
-    ['06:30','Thức dậy, uống nước'],['07:00','Bữa sáng'],['07:45','Chơi vận động, đọc sách'],['09:30','Bữa phụ 1'],['11:00','Bữa trưa'],['12:00','Ngủ trưa 1,5–2,5 giờ'],
-    ['14:30','Uống sữa, chơi cùng anh chị'],['15:30','Bữa phụ 2'],['16:00','Đi dạo ngoài trời'],['17:30','Bữa tối cùng cả nhà'],['18:30','Tắm, đánh răng'],['19:30','Thủ tục đi ngủ'],['20:00','Ngủ đêm 10–11 giờ']
-  ].map(function(r){ return '<tr style="cursor:default"><td style="width:70px"><b>'+r[0]+'</b></td><td>'+r[1]+'</td></tr>'; }).join('') + '</table></div>';
   return html;
 }
 
@@ -2331,12 +2336,259 @@ VIEWS.memories = function(){
   return html;
 };
 
+/* ---------- Kế hoạch chăm sóc 16–24 tháng (trong app) ---------- */
+var PLAN_FROM = 16, PLAN_TO = 24;
+var PLAN_M = {
+  16: {t:'Ổn định nếp sinh hoạt và an toàn nhà', stage:1,
+    focus:'Bé đã bỏ dần giấc sáng, đi vững hơn và leo trèo nhiều. Tháng này đặt nền: lịch ngày cố định, thủ tục đi ngủ, nhà an toàn.',
+    todo:[['Kiểm tra sổ tiêm, nhập đủ các mũi đã tiêm vào mục Tiêm','Mẹ'],['Hỏi trạm y tế việc uống vitamin A đợt 12/2026 (nếu bé chưa uống)','Mẹ'],['Rà soát an toàn nhà theo danh sách ở mục An toàn (xong trước 31/12)','Bố'],['Áp dụng lịch ngày mẫu, giờ ăn ngủ lệch không quá 30 phút','Cả nhà'],['Thủ tục đi ngủ cố định: tắm → đánh răng → đọc truyện → hát ru → tắt đèn','Bố mẹ'],['Thay 1 cữ bình sữa ban ngày bằng cốc','Mẹ'],['Cả nhà thống nhất: không bật TV làm nền, không dùng điện thoại để dỗ','Cả nhà']],
+    play:['Xếp chồng 2–3 khối, bỏ đồ vào hộp có lỗ','Đẩy xe, kéo đồ chơi có dây ngắn','Chỉ và gọi tên đồ vật trong nhà, bộ phận trên mặt','Hát đồng dao kèm động tác: "Kìa con bướm vàng", "Một con vịt"'],
+    care:['Bỏ hẳn giấc sáng nếu bé đã sẵn sàng; dồn thành 1 giấc trưa 1,5–2,5 giờ','Mỗi ngày ít nhất 1 món giàu sắt (thịt bò, gan, trứng, cá)','Sữa 480–720 ml/ngày, không hơn để bé còn ăn cơm']},
+  17: {t:'Bỏ bình và đón Tết an toàn', stage:1,
+    focus:'Chuẩn bị mốc 18 tháng và kỳ nghỉ Tết (Đinh Mùi 06/02/2027): giữ nếp ngủ, bỏ bình ban ngày, đặt lịch khám sớm.',
+    todo:[['Bỏ hẳn bình sữa ban ngày, uống bằng cốc','Mẹ'],['Đặt lịch khám 18 tháng và tiêm nhắc (đặt từ 20/01, khám 03–05/02 trước Tết)','Mẹ'],['Đọc sách tranh 15–20 phút mỗi ngày, bắt đầu ghi từ mới bé nói','Bố mẹ, chị Linh'],['Kế hoạch về quê dịp Tết: ghế ô tô, giờ ngủ, đồ ăn của bé, tủ thuốc mang theo','Bố'],['Tết: cất hạt dưa, lạc, kẹo cứng, mứt khỏi tầm tay bé','Cả nhà'],['Hỏi bác sĩ về tiêm cúm mùa nếu bé chưa tiêm năm nay','Mẹ']],
+    play:['Tìm đồ giấu dưới khăn, trong cốc úp','Vẽ nguệch ngoạc bằng bút sáp to','Bắt chước việc nhà: lau bàn, quét nhà bằng chổi nhỏ','Lăn bóng qua lại với anh Khôi'],
+    care:['Mặc ấm vừa phải, sờ gáy thấy ấm là đủ; không quấn quá dày khi ngủ','Phòng ngủ kín gió, không dùng bếp than, lò sưởi đốt trong phòng kín','Dịp Tết: giữ giờ ngủ trưa và ngủ đêm, hạn chế bế đi chúc Tết quá nhiều nơi']},
+  18: {t:'Mốc 18 tháng: khám, tiêm, sàng lọc', stage:1,
+    focus:'Tháng quan trọng nhất: khám định kỳ, tiêm mũi mốc 18 tháng, sàng lọc phát triển (M-CHAT-R/F). Kết thúc chặng 1.',
+    todo:[['Đi khám + tiêm mốc 18 tháng (03–05/02 trước Tết, hoặc từ khoảng 12/02 sau Tết)','Bố mẹ'],['Đề nghị bác sĩ làm sàng lọc tự kỷ M-CHAT-R/F và sàng lọc phát triển chung','Mẹ'],['Nhập kết quả khám, cân đo, mũi đã tiêm vào app trong ngày','Mẹ'],['Tick cột mốc 18 tháng ở mục Cột mốc; mục nào chưa đạt thì hỏi bác sĩ','Bố mẹ'],['Bỏ bình hoàn toàn, kể cả cữ đêm','Mẹ'],['Rà soát chặng 1 vào tối Chủ nhật cuối tháng (15 phút)','Bố mẹ']],
+    play:['Xem sách cùng, bé chỉ tranh khi được hỏi "con mèo đâu?"','Giúp mặc áo: xỏ tay, nhấc chân','Leo lên xuống ghế sofa có người đỡ','Đổ nước, đổ hạt to từ cốc này sang cốc kia (có người lớn)'],
+    care:['Sau tiêm: theo dõi 30 phút tại chỗ và 24–48 giờ ở nhà','Thoái lui giấc ngủ 18 tháng (mọc răng hàm, lo âu chia ly): giữ nguyên thủ tục 1–2 tuần','Mọc răng hàm: cho gặm đồ lạnh sạch, chải răng nhẹ; sốt cao thì không đổ cho mọc răng']},
+  19: {t:'Bùng nổ ngôn ngữ', stage:2,
+    focus:'Vốn từ bắt đầu tăng nhanh. Cả nhà nói chuyện nhiều với bé, gọi tên mọi thứ, nhắc lại và mở rộng câu bé nói.',
+    todo:[['Ghi từ mới bé nói vào nhật ký (mục tiêu 10 từ trở lên)','Mẹ, chị Linh'],['Tập tự xúc bằng thìa ít nhất 1 bữa/ngày, chấp nhận rơi vãi','Mẹ'],['Cho bé chơi với trẻ cùng tuổi ít nhất 2 lần/tuần','Bố mẹ'],['Hỏi lịch các mũi dịch vụ nhắc: viêm gan A mũi 2, thủy đậu mũi 2, não mô cầu','Mẹ'],['Mùa nồm: lau khô sàn, đi tất chống trượt','Cả nhà']],
+    play:['Mở rộng câu: bé nói "chó" → "Đúng rồi, con chó, chó kêu gâu gâu"','Ghép hình 2–3 mảnh to','Nhảy theo nhạc, giậm chân, vỗ tay','Cho búp bê ăn, ru búp bê ngủ'],
+    care:['Rửa tay bằng xà phòng trước ăn và sau khi chơi ngoài (mùa tay chân miệng)','Đồ chơi ngậm được thì rửa hằng ngày','Tối ưu bữa: tối đa 30 phút, không ép, không vừa ăn vừa xem']},
+  20: {t:'Tự lập nhỏ và chơi giả vờ', stage:2,
+    focus:'Bé muốn tự làm và hay nói "không". Cho bé lựa chọn giữa 2 thứ, giao việc nhỏ, giữ giới hạn an toàn nhất quán.',
+    todo:[['Ghi từ mới (mục tiêu 20 từ trở lên)','Mẹ, chị Linh'],['Tiêm các mũi dịch vụ nhắc theo lịch đã hẹn','Mẹ'],['Khám răng lần đầu nếu chưa khám','Bố mẹ'],['Giao việc nhỏ: cất đồ chơi vào giỏ, bỏ quần áo vào máy giặt','Cả nhà'],['Thống nhất cách xử lý ăn vạ (xem mục Nếp ngày)','Bố mẹ']],
+    play:['Đồ chơi nhà bếp, nấu ăn giả vờ','Phân loại đồ theo màu, theo cỡ','Xâu hạt to, bóc dán sticker to (có người lớn)','Đá bóng, ném bóng mềm vào thùng'],
+    care:['Cho hai lựa chọn thay vì hỏi có/không: "Con mặc áo xanh hay áo đỏ?"','Báo trước khi chuyển hoạt động: "Chơi thêm 2 phút rồi đi tắm nhé"','Khen cụ thể hành vi, không khen chung chung']},
+  21: {t:'Rà soát giữa kỳ, chuẩn bị mùa hè', stage:2,
+    focus:'Cuối chặng 2: nhìn lại cân đo 3 tháng, cột mốc, giấc ngủ. Chuẩn bị mùa nóng và đợt uống vitamin A tháng 6.',
+    todo:[['Rà soát giữa kỳ: biểu đồ tăng trưởng, cột mốc, giấc ngủ (cuối tháng)','Bố mẹ'],['Vốn từ mục tiêu 20–50 từ; nếu dưới 10 từ thì hỏi bác sĩ','Bố mẹ'],['Cho bé uống vitamin A đợt 01–02/6 tại trạm y tế','Mẹ'],['Phòng sốt xuất huyết: ngủ màn, đổ nước đọng, lật úp chậu','Bố'],['Kiểm tra lại danh sách an toàn (định kỳ quý)','Bố']],
+    play:['Chơi ngoài trời sáng sớm hoặc chiều muộn','Chơi với nước dưới sự giám sát sát sao','Vẽ bằng ngón tay, nặn đất nặn an toàn','Đi thang bộ thấp có người nắm tay'],
+    care:['Tránh nắng 10–16 giờ; mũ rộng vành, quần áo dài tay mỏng','Uống nước thường xuyên, quan sát số lần đi tiểu','Điều hòa 26–28 °C, không để gió thổi thẳng vào bé']},
+  22: {t:'Câu hai từ và hiểu lời', stage:3,
+    focus:'Bé bắt đầu ghép hai từ và hiểu lệnh đơn giản. Đặt câu hỏi để bé trả lời, chờ bé nói thay vì đoán ý.',
+    todo:[['Tập câu hai từ: "mẹ bế", "thêm sữa", "đi chơi"','Cả nhà'],['Gọi tên và chỉ bộ phận cơ thể (mục tiêu 2 bộ phận trở lên)','Chị Linh, anh Khôi'],['An toàn nước mùa hè: không để xô chậu có nước, khóa cửa nhà tắm','Cả nhà'],['Tập tự cởi tất, cởi quần đơn giản','Mẹ'],['Quan sát dấu hiệu sẵn sàng tập bô (chưa ép)','Mẹ']],
+    play:['Trò "Đâu rồi?": mũi đâu, tai đâu, chân đâu','Chạy, đá bóng, đi trên vạch thẳng','Mở nắp hộp, vặn nắp lọ to','Kể chuyện ngắn theo tranh, hỏi bé "con gì đây?"'],
+    care:['Nghỉ trưa trong phòng mát; tắm nước ấm vừa, không tắm khi vừa ăn no','Ăn chín uống sôi, rau quả rửa kỹ (mùa tiêu chảy)','Dấu hiệu sẵn sàng tập bô: báo khi tè, tã khô 2 giờ, tò mò nhà vệ sinh']},
+  23: {t:'Chuẩn bị sinh nhật 2 tuổi', stage:3,
+    focus:'Củng cố kỹ năng, đặt lịch khám 24 tháng, bắt đầu tìm hiểu nhà trẻ cho giai đoạn tiếp theo.',
+    todo:[['Đặt lịch khám 24 tháng và tiêm viêm não Nhật Bản mũi 3 (nếu đến hạn)','Mẹ'],['Tập làm theo lệnh 2 bước: "Lấy giày rồi đưa mẹ"','Cả nhà'],['Chuẩn bị video và ảnh sinh nhật 2 tuổi (Video & thiệp)','Chị Linh'],['Tìm hiểu, tham quan nhà trẻ/mầm non gần nhà','Bố mẹ'],['Ghi lại vốn từ và câu bé nói được để mang đi khám','Mẹ']],
+    play:['Chơi giả vờ có kịch bản: đi chợ, bác sĩ khám bệnh','Xếp chồng 6 khối, xếp thành tàu hỏa','Nhảy bật hai chân tại chỗ','Lật từng trang sách cứng'],
+    care:['Mùa mưa bão: tránh cho bé ra ngoài khi mưa to, sấm sét','Sốt kèm chảy máu cam, chân răng, đau bụng: đi khám ngay (nghĩ đến sốt xuất huyết)','Giữ thủ tục ngủ dù ngày hè dài, trời sáng muộn']},
+  24: {t:'Tròn 2 tuổi: khám, tổng kết, sang giai đoạn mới', stage:3,
+    focus:'Khám 24 tháng và sàng lọc lần 2, tổng kết 8 tháng, lập kế hoạch 24–36 tháng.',
+    todo:[['Khám 24 tháng, sàng lọc M-CHAT-R/F lần 2 (khoảng 03–15/08)','Bố mẹ'],['Hỏi bác sĩ về tẩy giun (chương trình áp dụng từ 24 tháng)','Mẹ'],['Tick cột mốc 24 tháng; mục chưa đạt thì hỏi bác sĩ','Bố mẹ'],['Tổng kết giai đoạn, làm video sinh nhật 2 tuổi','Chị Linh'],['Lập kế hoạch 24–36 tháng (nhà trẻ, tập bô, màn hình)','Bố mẹ'],['Quy tắc màn hình từ 2 tuổi: tối đa 1 giờ/ngày, nội dung tốt, có người lớn xem cùng','Cả nhà']],
+    play:['Kể lại chuyện đã đọc bằng vài từ','Vẽ đường tròn, đường thẳng','Chơi cạnh và chơi cùng trẻ khác, tập chờ lượt','Leo cầu trượt thấp ở sân chơi'],
+    care:['Có thể chuyển dần sang sữa ít béo nếu bác sĩ đồng ý','Ngủ 11–14 giờ/ngày vẫn là mục tiêu','Đánh răng 2 lần/ngày, khám nha khoa 6 tháng/lần']}
+};
+var PLAN_STAGE = {1:'Chặng 1 · Ổn định nếp, tiêm mốc 18 tháng', 2:'Chặng 2 · Bùng nổ ngôn ngữ', 3:'Chặng 3 · Tự lập, chuẩn bị sang tuổi 2'};
+var PLAN_SEASON = {
+  1:['🧣','Rét đậm: giữ ấm cổ, ngực, bàn chân; tắm nhanh trong phòng kín bằng nước ấm'],2:['🧣','Rét và Tết: giữ nếp ngủ, rửa tay khi đi chúc Tết; hạn chế nơi đông người khi có dịch cúm'],
+  3:['💧','Nồm ẩm: lau khô sàn chống trơn, phơi sấy khô quần áo; mùa tay chân miệng bắt đầu'],4:['🌤️','Giao mùa: dễ ho, sổ mũi; rửa mũi bằng nước muối sinh lý khi cần'],
+  5:['☀️','Nắng nóng: tránh nắng 10–16 giờ, uống đủ nước, quần áo cotton mỏng'],6:['🦟','Nóng, mưa rào: phòng sốt xuất huyết, tay chân miệng, tiêu chảy; ngủ màn'],
+  7:['🦟','Cao điểm sốt xuất huyết: diệt lăng quăng, đổ nước đọng; sốt cao đột ngột thì đi khám'],8:['⛈️','Mưa bão: an toàn điện, không cho bé chơi gần nước, ao hồ'],
+  9:['🍂','Chuyển mùa: dễ viêm họng; vẫn còn sốt xuất huyết'],10:['🍂','Hanh khô: bôi kem dưỡng da, uống đủ nước'],
+  11:['🌬️','Lạnh dần: thêm áo khi ra ngoài sáng sớm, tối'],12:['🧣','Rét, hanh khô: giữ ấm, dưỡng ẩm da; không dùng than sưởi trong phòng kín']
+};
+var PLAN_MENU = [
+  ['Thứ hai',['Cháo thịt bò bí đỏ','Chuối','Cơm nát, cá hồi sốt cà chua, canh rau ngót','Sữa chua','Miến gà nấu cà rốt']],
+  ['Thứ ba',['Bánh mì mềm, trứng hấp','Đu đủ','Cơm nát, thịt lợn băm rim nhạt, canh bí xanh','Khoai lang hấp','Cháo tôm cải bó xôi']],
+  ['Thứ tư',['Phở bò thái nhỏ','Xoài','Cơm nát, đậu phụ sốt thịt, canh cải ngọt','Sữa chua','Cháo cá diêu hồng rau dền']],
+  ['Thứ năm',['Cháo gà hạt sen','Thanh long','Cơm nát, trứng đúc thịt, canh mồng tơi','Bánh flan ít đường','Súp bí đỏ thịt băm, bánh mì mềm']],
+  ['Thứ sáu',['Bún thịt lợn nấu cà chua','Lê hấp','Cơm nát, cá chép hấp gỡ kỹ xương, canh rau ngót','Khoai tây nghiền','Cháo gan gà cà rốt']],
+  ['Thứ bảy',['Cháo trứng gà hành lá','Cam (tép, bỏ hạt)','Cơm nát, bò xào súp lơ thái nhỏ, canh bí đỏ','Sữa chua','Mì nấu tôm cải ngọt']],
+  ['Chủ nhật',['Xôi mềm, ruốc thịt (ít)','Hồng xiêm','Ăn cùng mâm cả nhà: tách phần của bé trước khi nêm','Bánh chuối hấp','Cháo thịt lợn khoai môn']]
+];
+var PLAN_MEALS = [['07:00','Bữa sáng'],['09:30','Bữa phụ'],['11:00','Bữa trưa'],['15:30','Bữa phụ'],['17:30','Bữa tối']];
+var PLAN_SAFE = ['Cửa sổ, ban công: khóa hoặc lưới an toàn; dời ghế, chậu cây xa lan can','Cầu thang: chắn cả đầu trên và đầu dưới','Tủ, kệ, tivi: bắt vít cố định vào tường chống đổ','Ổ điện có nắp che; dây điện, dây sạc gom gọn',
+  'Thuốc, hóa chất, mỹ phẩm, rượu: trên cao, tủ có khóa; không đựng trong chai nước uống','Pin cúc áo, nam châm, đồ nhỏ hơn lõi giấy vệ sinh: cất hết; kiểm tra nắp pin điều khiển','Nhà tắm: xô chậu không để nước, đóng cửa; không để bé một mình trong nước',
+  'Bếp: quay cán nồi vào trong; phích, ấm siêu tốc, bàn là xa tầm với; khóa bếp từ','Bình nóng lạnh đặt khoảng 50 °C, thử nước trước khi tắm','Dây rèm, dây túi cột cao hoặc cắt ngắn; túi nilon cất riêng','Góc bàn, cạnh kính bọc đệm góc',
+  'Cửa ra vào, cổng luôn đóng, chốt cao','Ô tô: ghế trẻ em quay mặt về sau theo giới hạn ghế; không để bé một mình trong xe','Xe máy: không chở bé đứng phía trước; mũ bảo hiểm trẻ em vừa cỡ','Đồ chơi nhỏ của anh Khôi, chị Linh (Lego, hạt, kéo) có hộp riêng, cất sau khi chơi'];
+
+function addMonthsYmd(s, n){ var d = pd(s); var day = d.getDate(); var r = new Date(d.getFullYear(), d.getMonth() + n, 1); var last = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate(); r.setDate(Math.min(day, last)); return ymd(r); }
+function planWin(k, m){ var from = addMonthsYmd(k.birthday, m); return {from: from, to: addDays(addMonthsYmd(k.birthday, m + 1), -1)}; }
+function hasPlan(m){ var mo = ageMonths(m); return !!(m && m.birthday && mo != null && mo >= PLAN_FROM - 2 && mo <= PLAN_TO + 3); }
+function planChk(k, key){ return T('PlanChecks').find(function(x){ return x.childId === k.id && x.key === key; }); }
+function planDone(k, key){ var r = planChk(k, key); return r && r.done ? r : null; }
+function planCurMonth(k){ var mo = ageMonths(k); return Math.max(PLAN_FROM, Math.min(PLAN_TO, mo == null ? PLAN_FROM : mo)); }
+function planMonthLabels(w){ var a = pd(w.from), b = pd(w.to), out = [], d = new Date(a.getFullYear(), a.getMonth(), 1); while(d <= b){ out.push(d.getMonth() + 1); d.setMonth(d.getMonth() + 1); } return out; }
+function planCounts(k){
+  var tot = 0, dn = 0;
+  for(var m = PLAN_FROM; m <= PLAN_TO; m++) PLAN_M[m].todo.forEach(function(x, i){ tot++; if(planDone(k, 'm' + m + '_' + (i + 1))) dn++; });
+  return {tot: tot, done: dn};
+}
+function planSummary(k, w){
+  var end = w.to < today() ? w.to : today();
+  if(w.from > today()) return null;
+  var L = T('BabyLog').filter(function(e){ var d = String(e.time).slice(0, 10); return e.childId === k.id && d >= w.from && d <= end; });
+  var days = {}, sleepDays = {}, milkDays = {}, feverDays = {}, meals = 0, ml = 0, sl = 0, maxT = null, words = 0;
+  L.forEach(function(e){
+    var d = String(e.time).slice(0, 10), x = J(e.data, {}); days[d] = 1;
+    if(e.type === 'ngu'){ var s = sleepMin(e); if(s){ sl += s; sleepDays[d] = 1; } }
+    if(e.type === 'sua'){ var v = num(x.ml); if(v){ ml += v; milkDays[d] = 1; } }
+    if(e.type === 'an') meals++;
+    if(e.type === 'sot'){ var t = num(x.nhiet); if(t != null){ if(maxT == null || t > maxT) maxT = t; if(t >= 38) feverDays[d] = 1; } }
+    if(/từ mới/i.test(e.note || '') || /từ mới/i.test(x.noidung || '')) words++;
+  });
+  var nd = Object.keys(days).length, ns = Object.keys(sleepDays).length, nm = Object.keys(milkDays).length;
+  var G = T('Growth').filter(function(g){ return g.childId === k.id && g.date >= w.from && g.date <= w.to; }).sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+  var ms = T('Milestones').filter(function(x){ return x.childId === k.id && x.date >= w.from && x.date <= w.to; });
+  return {span: daysBetween(w.from, end) + 1, days: nd, sleep: ns ? sl / ns / 60 : null, milk: nm ? Math.round(ml / nm) : null, meals: nd ? meals / nd : null, fever: Object.keys(feverDays).length, maxT: maxT, grow: G, miles: ms};
+}
+function f1(v){ return v == null ? '–' : String(Math.round(v * 10) / 10).replace('.', ','); }
+function planTodoItem(k, key, text, who, extra){
+  var d = planDone(k, key), by = d && d.by ? mName(d.by) : '';
+  return '<div class="item'+(d ? ' done' : '')+'" data-plan-chk="'+esc(key)+'"><div class="check'+(d ? ' on' : '')+'">✓</div><div class="bd"><div class="t">'+esc(text)+'</div><div class="s">'+(who ? '👤 ' + esc(who) : '')+(d ? (who ? ' · ' : '') + 'xong ' + fd(d.done) + (by ? ' · ' + esc(by) : '') : '')+(extra || '')+'</div></div></div>';
+}
+function planList(arr, ic){ return '<div class="list">' + arr.map(function(t){ return '<div class="item" style="cursor:default"><div class="ic">'+ic+'</div><div class="bd"><div style="font-size:14px">'+esc(t)+'</div></div></div>'; }).join('') + '</div>'; }
+
+BABY_TABS.plan = function(k){
+  var cur = planCurMonth(k), mo = ageMonths(k);
+  if(!S.planMonth || !S.planKid || S.planKid !== k.id){ S.planMonth = cur; S.planKid = k.id; }
+  var sec = S.planSec || 'month';
+  var c = planCounts(k), pct = c.tot ? Math.round(100 * c.done / c.tot) : 0;
+  var m18 = addMonthsYmd(k.birthday, 18), m24 = addMonthsYmd(k.birthday, 24), nxt = today() < m18 ? [m18, 'mốc 18 tháng'] : today() < m24 ? [m24, 'tròn 2 tuổi'] : null;
+  var html = '<div class="card"><h2>🗺️ Kế hoạch 16–24 tháng<span class="more" style="cursor:default;color:var(--ink2)">'+c.done+'/'+c.tot+' việc</span></h2>' +
+    '<div class="prog"><i style="width:'+pct+'%"></i></div>' +
+    '<div class="small muted" style="margin-top:6px">'+fd(addMonthsYmd(k.birthday, PLAN_FROM))+' – '+fd(m24)+' · Hôm nay '+esc(k.name)+' '+esc(ageText(k.birthday))+(nxt ? ' · còn '+daysBetween(today(), nxt[0])+' ngày đến '+nxt[1]+' ('+fd(nxt[0])+')' : '')+'</div>' +
+    (mo != null && mo < PLAN_FROM ? '<div class="small" style="margin-top:6px">Kế hoạch bắt đầu khi bé tròn 16 tháng; có thể xem trước.</div>' : '') + '</div>';
+  html += '<div class="seg">' + [['month','Theo tháng'],['menu','Thực đơn'],['day','Nếp ngày'],['safe','An toàn'],['sick','Khi ốm']].map(function(s){ return '<button class="'+(sec === s[0] ? 'on' : '')+'" data-plan-sec="'+s[0]+'">'+s[1]+'</button>'; }).join('') + '</div>';
+  return html + PLAN_SEC[sec](k, cur);
+};
+var PLAN_SEC = {};
+PLAN_SEC.month = function(k, cur){
+  var m = S.planMonth, P = PLAN_M[m], w = planWin(k, m), isCur = m === cur && today() >= w.from && today() <= w.to;
+  var html = '<div class="scrollx" style="margin-bottom:12px">';
+  for(var i = PLAN_FROM; i <= PLAN_TO; i++){
+    var ww = planWin(k, i), n = PLAN_M[i].todo.filter(function(x, j){ return planDone(k, 'm' + i + '_' + (j + 1)); }).length, all = n === PLAN_M[i].todo.length;
+    html += '<button class="chip'+(i === m ? ' on' : '')+'" data-plan-month="'+i+'">'+(all ? '✅ ' : i === cur ? '📍 ' : '')+i+' th · '+fdShort(ww.from)+'</button>';
+  }
+  html += '</div>';
+  html += '<div class="card" style="border-left:5px solid var(--pri)"><div class="small muted">'+esc(PLAN_STAGE[P.stage])+'</div><h2 style="margin-top:4px">Tháng '+m+': '+esc(P.t)+(isCur ? ' <span class="chip on" style="font-size:12px;padding:2px 8px;cursor:default">Đang ở đây</span>' : '')+'</h2>' +
+    '<div class="small muted">'+fdLong(w.from)+' → '+fdLong(w.to)+'</div><p style="margin:10px 0 0">'+esc(P.focus)+'</p></div>';
+  // Việc cần làm
+  var n = P.todo.filter(function(x, j){ return planDone(k, 'm' + m + '_' + (j + 1)); }).length;
+  var gw = T('Growth').filter(function(g){ return g.childId === k.id && g.date >= w.from && g.date <= w.to; });
+  html += '<div class="card"><h2>✅ Việc cần làm<span class="more" style="cursor:default;color:var(--ink2)">'+n+'/'+P.todo.length+'</span></h2><div class="prog"><i style="width:'+(100 * n / P.todo.length)+'%"></i></div><div class="list" style="margin-top:6px">' +
+    P.todo.map(function(x, j){ return planTodoItem(k, 'm' + m + '_' + (j + 1), x[0], x[1]); }).join('') +
+    '<div class="item'+(gw.length ? ' done' : '')+'" data-add-growth><div class="check'+(gw.length ? ' on' : '')+'">✓</div><div class="bd"><div class="t">Cân đo ngày '+pd(w.from).getDate()+' và nhập app</div><div class="s">👤 Bố · '+(gw.length ? 'đã nhập ' + fd(gw[gw.length - 1].date) + ': ' + f1(num(gw[gw.length - 1].weight)) + ' kg, ' + f1(num(gw[gw.length - 1].height)) + ' cm' : 'tự đánh dấu khi có số đo trong tháng')+'</div></div></div>' +
+    '</div></div>';
+  // Lịch hẹn trong tháng
+  var V = T('Vaccines').filter(function(x){ return x.childId === k.id && ((x.dueDate && x.dueDate >= w.from && x.dueDate <= w.to) || (x.doneDate && x.doneDate >= w.from && x.doneDate <= w.to)); });
+  var E = T('Events').filter(function(x){ return x.date >= w.from && x.date <= w.to && J(x.members, []).indexOf(k.id) >= 0; });
+  var appts = V.map(function(x){ return {d: x.doneDate || x.dueDate, i: x.doneDate ? '✅' : '💉', t: x.name + (x.dose ? ' – ' + x.dose : ''), s: x.doneDate ? 'đã tiêm ' + fd(x.doneDate) : 'dự kiến ' + fd(x.dueDate), a: 'data-edit-vacc="'+x.id+'"'}; })
+    .concat(E.map(function(x){ return {d: x.date, i: '📅', t: x.title, s: fdLong(x.date) + (x.time ? ' · ' + x.time : ''), a: 'data-edit-event="'+x.id+'"'}; }))
+    .sort(function(a, b){ return a.d < b.d ? -1 : 1; });
+  html += '<div class="card"><h2>🩺 Lịch tiêm, khám trong tháng<button class="more" data-add-vacc>+ Mũi tiêm</button></h2>' + (appts.length ? '<div class="list">' + appts.map(function(a){ return '<div class="item" '+a.a+'><div class="ic">'+a.i+'</div><div class="bd"><div class="t">'+esc(a.t)+'</div><div class="s">'+esc(a.s)+'</div></div><div class="r">›</div></div>'; }).join('') + '</div>' : '<div class="small muted">Chưa có lịch nào trong khoảng này. Thêm ở mục Tiêm hoặc Lịch.</div>') + '</div>';
+  // Mục tiêu phát triển
+  var g = m <= 18 ? '18' : '24', G = MILESTONES[g], done = {};
+  T('Milestones').filter(function(x){ return x.childId === k.id; }).forEach(function(x){ done[x.key] = x; });
+  var nm = G.items.filter(function(it){ return done[it.key]; }).length;
+  html += '<div class="card"><h2>🎯 Mục tiêu phát triển · '+esc(G.l.toLowerCase())+'<span class="more" style="cursor:default;color:var(--ink2)">'+nm+'/'+G.items.length+'</span></h2><div class="prog"><i style="width:'+(100 * nm / G.items.length)+'%"></i></div><div class="list" style="margin-top:6px">' +
+    G.items.map(function(it){ var d = done[it.key]; return '<div class="item'+(d ? ' done' : '')+'" data-mile="'+it.key+'"><div class="check'+(d ? ' on' : '')+'">✓</div><div class="bd"><div class="t">'+esc(it.title)+'</div><div class="s">'+esc(it.area)+(d ? ' · đạt ' + fd(d.date) : '')+'</div></div></div>'; }).join('') + '</div><div class="small muted" style="margin-top:8px">Theo CDC 2022: việc ít nhất 75% trẻ làm được ở tuổi đó. Chưa đạt mục nào thì hỏi bác sĩ sớm.</div></div>';
+  html += '<div class="card"><h2>🧸 Trò chơi gợi ý mỗi ngày</h2>' + planList(P.play, '🎲') + '<div class="small muted" style="margin-top:8px">Tổng vận động ít nhất 3 giờ/ngày (WHO). Không xem màn hình trước 2 tuổi, trừ gọi video với người thân.</div></div>';
+  html += '<div class="card"><h2>🍚 Ăn, ngủ, chăm sóc tháng này</h2>' + planList(P.care, '💡') + '</div>';
+  var sm = planMonthLabels(w).map(function(x){ return PLAN_SEASON[x] ? [PLAN_SEASON[x][0], 'Tháng ' + x + ' · ' + PLAN_SEASON[x][1]] : null; }).filter(Boolean);
+  html += '<div class="card"><h2>🌦️ Lưu ý theo mùa</h2><div class="list">' + sm.map(function(x){ return '<div class="item" style="cursor:default"><div class="ic">'+x[0]+'</div><div class="bd"><div style="font-size:14px">'+esc(x[1])+'</div></div></div>'; }).join('') + '</div></div>';
+  // Tổng kết tự động
+  var s = planSummary(k, w);
+  html += '<div class="card"><h2>📊 Tổng kết tháng '+m+(s && w.to >= today() ? ' (đến hôm nay)' : '')+'</h2>';
+  if(!s) html += '<div class="small muted">Tháng này chưa bắt đầu. App sẽ tự tổng hợp từ nhật ký, cân đo và cột mốc.</div>';
+  else {
+    html += '<div class="tiles">' + tile(s.days + '/' + s.span, 'ngày có ghi') + tile(f1(s.sleep), 'giờ ngủ/ngày') + tile(s.milk == null ? '–' : s.milk, 'ml sữa/ngày') + tile(f1(s.meals), 'bữa ăn/ngày') +
+      '<div class="tile" style="background:'+(s.fever ? 'var(--warnbg)' : '#faf5ef')+'"><div class="v">'+s.fever+'</div><div class="l">ngày sốt ≥38 °C</div></div>' + tile(s.miles.length, 'cột mốc mới') + '</div>';
+    var notes = [];
+    if(s.grow.length){ var gl = s.grow[s.grow.length - 1]; notes.push('📏 Số đo mới nhất ' + fd(gl.date) + ': ' + f1(num(gl.weight)) + ' kg, ' + f1(num(gl.height)) + ' cm'); }
+    else notes.push('📏 Chưa có số đo trong tháng');
+    var enough = s.days >= 3;
+    if(!enough) notes.push('📝 Mới có ' + s.days + ' ngày ghi nhật ký; cần từ 3 ngày trở lên để đánh giá ăn, ngủ');
+    if(enough && s.sleep != null) notes.push(s.sleep < 11 ? '😴 Ngủ trung bình dưới 11 giờ/ngày: xem lại giờ lên giường và giấc trưa' : '😴 Thời lượng ngủ đạt khuyến nghị 11–14 giờ');
+    if(enough && s.milk != null) notes.push(s.milk > 720 ? '🥛 Sữa trên 720 ml/ngày: giảm bớt để bé ăn thêm thức ăn giàu sắt' : s.milk < 400 ? '🥛 Sữa dưới 400 ml/ngày: bổ sung sữa chua, phô mai hoặc thêm 1 cữ' : '🥛 Lượng sữa trong khoảng 480–720 ml/ngày');
+    if(s.maxT != null) notes.push('🌡️ Sốt cao nhất ' + f1(s.maxT) + ' °C' + (s.fever ? ', ' + s.fever + ' ngày từ 38 °C' : ''));
+    if(s.miles.length) notes.push('🎉 Đạt: ' + s.miles.map(function(x){ return x.title || x.key; }).join('; '));
+    if(enough && s.days < s.span / 2) notes.push('📝 Nhật ký mới có ' + s.days + ' ngày; ghi đều mỗi ngày để tổng kết chính xác hơn');
+    html += '<div style="margin-top:10px">' + '<div class="list">' + notes.map(function(x){ var i = x.indexOf(' '); return '<div class="item" style="cursor:default"><div class="ic">'+x.slice(0, i)+'</div><div class="bd"><div style="font-size:14px">'+esc(x.slice(i + 1))+'</div></div></div>'; }).join('') + '</div>' + '</div>';
+  }
+  var nt = planChk(k, 'note_m' + m);
+  html += '<div style="margin-top:12px"><div class="row" style="justify-content:space-between;align-items:center"><b>🗒️ Ghi chú của bố mẹ</b><button class="btn sm line" data-plan-note="'+m+'">'+(nt && nt.note ? 'Sửa' : '+ Viết')+'</button></div>' + (nt && nt.note ? '<p style="margin:8px 0 0;white-space:pre-wrap">'+esc(nt.note)+'</p><div class="small muted">'+(nt.by ? esc(mName(nt.by)) : '')+'</div>' : '<div class="small muted" style="margin-top:6px">Điều bé làm được, điều cần hỏi bác sĩ, quyết định của bố mẹ…</div>') + '</div></div>';
+  return html;
+};
+PLAN_SEC.menu = function(k){
+  var d = S.planDay == null ? (new Date().getDay() + 6) % 7 : S.planDay, D = PLAN_MENU[d];
+  var html = '<div class="scrollx" style="margin-bottom:12px">' + PLAN_MENU.map(function(x, i){ return '<button class="chip'+(i === d ? ' on' : '')+'" data-plan-day="'+i+'">'+x[0]+'</button>'; }).join('') + '</div>';
+  html += '<div class="card"><h2>🍽️ Thực đơn mẫu · '+esc(D[0])+'</h2><table class="tb">' + PLAN_MEALS.map(function(r, i){ return '<tr style="cursor:default"><td style="width:92px"><b>'+r[0]+'</b><div class="small muted">'+r[1]+'</div></td><td>'+esc(D[1][i])+'</td></tr>'; }).join('') +
+    '<tr style="cursor:default"><td><b>Sữa</b><div class="small muted">2–3 cữ</div></td><td>Tổng 480–720 ml/ngày (sữa mẹ, sữa tươi nguyên kem hoặc sữa công thức), uống bằng cốc</td></tr></table></div>';
+  html += '<div class="card"><h2>⚖️ Khẩu phần một ngày</h2><table class="tb">' + [['Tinh bột','3 bữa, mỗi bữa ½–¾ bát con cơm nát/cháo đặc'],['Đạm','2–3 lần, mỗi lần 25–30 g thịt cá hoặc 1 quả trứng'],['Rau','Có trong 2 bữa chính'],['Trái cây','1–2 lần, cắt miếng vừa, bỏ hạt'],['Chất béo','1–2 thìa cà phê dầu/mỡ mỗi bữa'],['Nước lọc','1–4 cốc (240 ml/cốc)']].map(function(r){ return '<tr style="cursor:default"><td style="width:92px"><b>'+r[0]+'</b></td><td>'+r[1]+'</td></tr>'; }).join('') + '</table><div class="small muted" style="margin-top:8px">Khoảng 1.000 kcal/ngày; sữa nguyên kem không quá 720 ml/ngày (AAP).</div></div>';
+  html += '<div class="card"><h2>📌 Nguyên tắc</h2>' + planList(['Không nêm muối, đường, nước mắm, hạt nêm vào phần của bé','Mỗi ngày ít nhất 1 món giàu sắt; gan 1–2 lần/tuần là đủ','Món mới cho thử 10–15 lần trước khi kết luận bé không thích; món mới theo dõi dị ứng 2–3 ngày','Bố mẹ chọn món, bé quyết ăn bao nhiêu; bữa tối đa 30 phút, không xem điện thoại','Nước ép hạn chế dưới 120 ml/ngày; không nước ngọt, trà sữa, bánh kẹo','Vitamin D, sắt, kẽm dạng thuốc chỉ dùng khi bác sĩ chỉ định'], '✔️') + '</div>';
+  html += '<div class="card" style="border-left:5px solid var(--bad)"><h2>⚠️ Phòng hóc, sặc</h2>' + planList(['Luôn ngồi ghế ăn, có người lớn ngồi cạnh; không ăn khi chạy chơi, khóc, trên xe','Nho, cà chua bi, xúc xích, nhãn, vải: cắt dọc rồi cắt ngang','Không cho ăn: hạt nguyên, bỏng ngô, kẹo cứng, kẹo dẻo, thạch viên nhỏ, táo sống miếng to','Cá gỡ kỹ xương, thịt thái sợi nhỏ hoặc băm'], '🚫') + '</div>';
+  return html;
+};
+PLAN_SEC.day = function(k){
+  var html = '<div class="card"><h2>🕘 Một ngày mẫu</h2><table class="tb">' + [
+    ['06:30','Thức dậy, thay tã, uống nước'],['07:00','Bữa sáng, tự xúc một phần'],['07:45','Chơi vận động, đọc sách, ra ngoài trời'],['09:30','Bữa phụ: trái cây mềm, sữa chua'],['10:00','Chơi tự do, chơi giả vờ'],['11:00','Bữa trưa'],['12:00','Ngủ trưa 1,5–2,5 giờ (dậy trước 15:00)'],
+    ['14:30','Uống sữa, chơi cùng anh chị 20–30 phút'],['15:30','Bữa phụ'],['16:00','Đi dạo, chơi ngoài trời'],['17:30','Bữa tối cùng cả nhà'],['18:30','Tắm, đánh răng (kem có fluor bằng hạt gạo)'],['19:30','Thủ tục đi ngủ: tắt TV, đèn dịu, đọc truyện, hát ru'],['20:00','Ngủ đêm 10–11 giờ']
+  ].map(function(r){ return '<tr style="cursor:default"><td style="width:70px"><b>'+r[0]+'</b></td><td>'+r[1]+'</td></tr>'; }).join('') + '</table><div class="small muted" style="margin-top:8px">Giờ có thể dời ±30 phút nhưng giữ đúng thứ tự. Khi ốm hay đi xa, ưu tiên giữ giờ ngủ đêm.</div></div>';
+  html += '<div class="card"><h2>😴 Giấc ngủ</h2>' + planList(['Tổng 11–14 giờ/ngày; giờ lên giường 19:30–20:00, giờ dậy cố định cả cuối tuần','Phòng tối, yên tĩnh, 26–28 °C; tắt màn hình 1 giờ trước khi ngủ','Đặt bé xuống khi còn buồn ngủ nhưng chưa ngủ hẳn; cho ôm gấu bông quen thuộc','Không bú bình, ngậm sữa khi ngủ','Thức đêm: vào kiểm tra ngắn, nói nhẹ, không bật đèn sáng, không bế ra phòng khách','Ngáy to thường xuyên, ngưng thở khi ngủ: báo bác sĩ'], '🌙') + '</div>';
+  html += '<div class="card"><h2>🤗 Khi bé ăn vạ</h2>' + planList(['Giữ bé an toàn, hạ giọng, ngồi ngang tầm mắt','Gọi tên cảm xúc: "Chi đang tức vì chưa được cầm điện thoại"','Giữ nguyên giới hạn, không nhượng bộ vì bé khóc','Đánh lạc hướng hoặc đưa hai lựa chọn','Ôm và nói chuyện lại khi bé đã bình tĩnh'], '•') +
+    '<div class="small muted" style="margin-top:8px">Cả nhà: nói điều muốn bé làm thay vì điều cấm; ít quy tắc nhưng nhất quán; bố mẹ không phủ định nhau trước mặt con.</div></div>';
+  html += '<div class="card"><h2>👧👦 Anh chị cùng chăm em</h2><table class="tb"><tr style="cursor:default"><td style="width:92px"><b>Chị Linh</b></td><td>Đọc truyện cho em 3 tối/tuần; chụp ảnh, quay clip cột mốc đăng lên app; không cho em xem điện thoại để dỗ</td></tr><tr style="cursor:default"><td><b>Anh Khôi</b></td><td>Lăn bóng, xếp khối với em 20 phút/ngày; dạy em chờ lượt; cất gọn đồ chơi nhỏ; không bế em một mình</td></tr></table><div class="small muted" style="margin-top:8px">Bố mẹ dành mỗi tuần ít nhất một buổi riêng cho Linh và cho Khôi.</div></div>';
+  html += '<div class="card"><h2>👨‍👩‍👧 Phân công thường xuyên</h2><table class="tb">' + [['Nhật ký ăn, ngủ, sức khỏe','Mẹ (bố thay khi mẹ vắng) · hằng ngày'],['Cân đo, nhập app','Bố · ngày ' + pd(k.birthday).getDate() + ' mỗi tháng'],['Lịch tiêm, lịch khám','Mẹ · kiểm tra mỗi tháng'],['Rà soát an toàn nhà','Bố · mỗi quý'],['Ảnh, video, cột mốc','Cả nhà, chị Linh tổng hợp'],['Xem lại kế hoạch','Bố mẹ · tối Chủ nhật cuối tháng, 15 phút']].map(function(r){ return '<tr style="cursor:default"><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'; }).join('') + '</table></div>';
+  return html;
+};
+PLAN_SEC.safe = function(k){
+  var n = 0, stale = 0;
+  var items = PLAN_SAFE.map(function(t, i){ var key = 'safe_' + (i + 1), d = planDone(k, key), old = d && daysBetween(d.done, today()) > 90; if(d && !old) n++; if(old) stale++;
+    return '<div class="item'+(d && !old ? ' done' : '')+'" data-plan-chk="'+key+'"><div class="check'+(d && !old ? ' on' : '')+'"'+(old ? ' style="border-color:var(--warn);color:var(--warn);background:var(--warnbg)"' : '')+'>'+(old ? '!' : '✓')+'</div><div class="bd"><div class="t">'+esc(t)+'</div><div class="s">'+(d ? (old ? '⚠️ Kiểm tra lần cuối ' + fd(d.done) + ', đã quá 3 tháng' : 'Đã kiểm tra ' + fd(d.done) + (d.by ? ' · ' + esc(mName(d.by)) : '')) : 'Chưa kiểm tra')+'</div></div></div>'; });
+  var html = '<div class="card"><h2>🏠 An toàn trong nhà<span class="more" style="cursor:default;color:var(--ink2)">'+n+'/'+PLAN_SAFE.length+'</span></h2><div class="prog"><i style="width:'+(100 * n / PLAN_SAFE.length)+'%"></i></div>' +
+    '<div class="small muted" style="margin:6px 0">Rà soát xong trước 31/12/2026, kiểm tra lại mỗi quý; mục quá 3 tháng sẽ hiện dấu ! để kiểm tra lại.'+(stale ? ' Hiện có ' + stale + ' mục cần kiểm tra lại.' : '')+'</div><div class="list">' + items.join('') + '</div></div>';
+  return html;
+};
+PLAN_SEC.sick = function(k){
+  var html = '<div class="card" style="border-left:5px solid var(--bad)"><h2>🚑 Đi cấp cứu ngay (gọi 115)</h2>' + planList(['Co giật, li bì, khó đánh thức hoặc lơ mơ','Thở nhanh, rút lõm lồng ngực, thở rít, môi hoặc da tím','Bỏ ăn uống hoàn toàn hoặc nôn tất cả','Khóc không có nước mắt, môi khô, trên 6–8 giờ không đi tiểu','Sốt kèm ban chấm đỏ không mất khi ấn, cổ cứng, thóp phồng','Sốt kèm chảy máu cam, chân răng, nôn ra máu, đau bụng, chân tay lạnh','Nghi hóc dị vật, ngộ độc, uống nhầm thuốc, ngã đập đầu rồi nôn hoặc lơ mơ','Sau tiêm: khó thở, tím tái, mề đay toàn thân, co giật, khóc thét kéo dài'], '🔴') + '</div>';
+  html += '<div class="card" style="border-left:5px solid var(--warn)"><h2>🏥 Đi khám trong ngày</h2>' + planList(['Sốt từ 38,5 °C quá 48 giờ, hoặc sốt lại sau khi đã cắt','Tiêu chảy quá 3 ngày, có máu trong phân','Ho quá 7 ngày, đau tai, chảy mủ tai, mắt đỏ nhiều ghèn','Bé quấy khác thường, bố mẹ thấy không yên tâm'], '🟠') + '</div>';
+  html += '<div class="card"><h2>🏡 Chăm sóc tại nhà</h2>' + planList(['Đo nhiệt độ nách bằng nhiệt kế điện tử; ghi giờ, nhiệt độ, thuốc vào Nhật ký','Hạ sốt: mặc thoáng, uống nhiều nước, chườm ấm; thuốc đúng loại, đúng liều theo cân nặng ghi trên nhãn hoặc đơn bác sĩ, không tự phối hai loại','Tiêu chảy: tiếp tục cho ăn bú, bù nước bằng Oresol pha đúng hướng dẫn trên gói','Không tự dùng kháng sinh, thuốc ho người lớn, thuốc không rõ nguồn gốc','Tủ thuốc trên cao, có khóa; dán số bác sĩ nhi và 115 cạnh tủ lạnh'], '💊') +
+    '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn sm" data-log="sot" data-child="'+k.id+'">🌡️ Ghi nhiệt độ</button><button class="btn sm line" data-log="thuoc" data-child="'+k.id+'">💊 Ghi thuốc</button></div></div>';
+  html += '<div class="small muted">Tài liệu tham khảo (CDC, AAP, WHO, UNICEF, Bộ Y tế); quyết định y tế theo bác sĩ nhi đang theo dõi bé.</div>';
+  return html;
+};
+
+function togglePlan(k, key){
+  var r = planChk(k, key), id = 'pc_' + k.id + '_' + key, isSafe = key.indexOf('safe_') === 0;
+  if(r && r.done){
+    if(isSafe) return askChoice('Mục an toàn', 'Đã kiểm tra ngày ' + fd(r.done) + '.', [{l:'Bỏ đánh dấu', cls:'line', fn:function(){ save('PlanChecks', {id: r.id, done: '', by: S.me}, 'Đã bỏ đánh dấu'); }}, {l:'Vừa kiểm tra lại hôm nay', fn:function(){ save('PlanChecks', {id: r.id, done: today(), by: S.me}, '✓ Đã cập nhật'); }}]);
+    return save('PlanChecks', {id: r.id, done: '', by: S.me}, 'Đã bỏ đánh dấu');
+  }
+  return save('PlanChecks', {id: r ? r.id : id, childId: k.id, key: key, done: today(), by: S.me}, '✓ Xong một việc');
+}
+function openPlanNote(k, m){
+  var r = planChk(k, 'note_m' + m);
+  openForm({title: '🗒️ Ghi chú tháng ' + m + ' – ' + k.name, values: {note: r ? r.note : ''}, fields: [{k:'note', t:'textarea', label:'Ghi chú', ph:'Điều bé làm được, điều cần hỏi bác sĩ, quyết định của bố mẹ…'}],
+    onSubmit: function(v){ return save('PlanChecks', {id: r ? r.id : 'pc_' + k.id + '_note_m' + m, childId: k.id, key: 'note_m' + m, note: v.note || '', done: '', by: S.me}); }});
+}
+document.addEventListener('click', function(e){
+  var t = e.target, el;
+  if($('#modal') && !$('#modal').classList.contains('hidden') && $('#modal').contains(t)) return;
+  var K = byId('Members', S.childId);
+  if((el = t.closest('[data-plan-sec]'))){ S.planSec = el.getAttribute('data-plan-sec'); return render(); }
+  if((el = t.closest('[data-plan-month]'))){ S.planMonth = +el.getAttribute('data-plan-month'); return render(); }
+  if((el = t.closest('[data-plan-day]'))){ S.planDay = +el.getAttribute('data-plan-day'); return render(); }
+  if((el = t.closest('[data-plan-chk]')) && K) return togglePlan(K, el.getAttribute('data-plan-chk'));
+  if((el = t.closest('[data-edit-event]'))) return openEvent(byId('Events', el.getAttribute('data-edit-event')));
+  if((el = t.closest('[data-plan-note]')) && K) return openPlanNote(K, +el.getAttribute('data-plan-note'));
+  if((el = t.closest('[data-go-plan]'))){ S.planSec = 'month'; S.planKid = ''; return go('baby', {childId: el.getAttribute('data-go-plan'), babyTab: 'plan'}); }
+});
+
 /* ---------- nút + theo ngữ cảnh ---------- */
 function fabAction(){
   var k = byId('Members', S.childId) || kids().slice(-1)[0];
   switch(S.view){
     case 'moments': return openPost();
     case 'baby': if(!k) return;
+      if(S.babyTab === 'plan') return chooser('Kế hoạch – ' + k.name, [{i:'🗒️', l:'Ghi chú tháng ' + (S.planMonth || planCurMonth(k)), fn:function(){ openPlanNote(k, S.planMonth || planCurMonth(k)); }}, {i:'📏', l:'Số đo mới', fn:function(){ openGrowth(k); }}, {i:'💉', l:'Mũi tiêm / lịch khám', fn:function(){ openVacc(k); }}, {i:'📔', l:'Ghi nhật ký', fn:function(){ S.babyTab = 'log'; render(); }}]);
       if(S.babyTab === 'growth') return openGrowth(k); if(S.babyTab === 'vacc') return openVacc(k); if(S.babyTab === 'miles') return openOwn(k);
       if(S.babyTab === 'profile' || S.babyTab === 'guide') return chooser(k.name, [{i:'🪪', l:'Cập nhật hồ sơ', fn:function(){ openProfile(k); }}, {i:'📏', l:'Số đo mới', fn:function(){ openGrowth(k); }}, {i:'📒', l:'Ghi chép', fn:function(){ openRecord(k.id); }}, {i:'📸', l:'Khoảnh khắc', fn:function(){ openPost({date: today(), members: JSON.stringify([k.id])}, true); }}]);
       if(S.babyTab === 'study'){ var kd = S.studyKind || 'Trường'; return chooser('Học tập – ' + k.name, [{i:'📊', l:'Nhập điểm', fn:function(){ openScore(k, kd); }}, {i:'📝', l:'Nhận xét / bài tập', fn:function(){ openStudyNote(k, kd); }}, {i:kd === 'Trường' ? '🏫' : '📘', l: kd === 'Trường' ? 'Buổi học' : 'Lớp học thêm', fn:function(){ openClass(k, kd); }}]); }
