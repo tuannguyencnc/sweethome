@@ -1,0 +1,17 @@
+{
+  "name": "SweetHome – Gia đình mình",
+  "short_name": "SweetHome",
+  "description": "Ngôi nhà nhỏ của gia đình: ảnh, nhật ký, học tập, lịch, chi tiêu, thiệp và video tổng hợp.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbf6f0",
+  "theme_color": "#e5705c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
